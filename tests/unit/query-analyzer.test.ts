@@ -143,4 +143,97 @@ describe('analyzeChatQuery', () => {
       correctionSearchQuery: '',
     });
   });
+
+  it('parses valid structured intent, targetDocumentHint, and structuredFilters', async () => {
+    jest.mocked(generateAnswer).mockResolvedValue(
+      JSON.stringify({
+        isDocumentActionRequest: false,
+        isOutOfScope: false,
+        isUserCorrection: false,
+        correctionSearchQuery: '',
+        isConversationalOnly: false,
+        needsClarification: false,
+        clarificationQuestion: '',
+        standaloneQuery:
+          "How many episodes are in the 'Conan vs. the Black Organization' arc of the episode selections?",
+        tagKeywords: ['detective conan', 'episode selections'],
+        intent: 'count',
+        targetDocumentHint: 'episode selections',
+        structuredFilters: [
+          {
+            columnHint: 'Story Arc',
+            value: 'Conan vs. the Black Organization',
+          },
+        ],
+      })
+    );
+
+    const result = await analyzeChatQuery([
+      {
+        role: 'user',
+        content:
+          "How many episodes are in the 'Conan vs. the Black Organization' arc of the episode selections?",
+      },
+    ]);
+
+    expect(result).toMatchObject({
+      intent: 'count',
+      targetDocumentHint: 'episode selections',
+      structuredFilters: [
+        {
+          columnHint: 'Story Arc',
+          value: 'Conan vs. the Black Organization',
+        },
+      ],
+    });
+  });
+
+  it('recovers from malformed structured fields via Zod defaults and deterministic fallback', async () => {
+    jest.mocked(generateAnswer).mockResolvedValue(
+      JSON.stringify({
+        isDocumentActionRequest: false,
+        isOutOfScope: false,
+        isUserCorrection: false,
+        isConversationalOnly: false,
+        needsClarification: false,
+        standaloneQuery:
+          'Is episode 195 included in the episode selections list?',
+        intent: 'invalid-intent-value',
+        targetDocumentHint: 123,
+        structuredFilters: 'not-an-array',
+      })
+    );
+
+    const result = await analyzeChatQuery([
+      {
+        role: 'user',
+        content: 'Is episode 195 included in the episode selections list?',
+      },
+    ]);
+
+    expect(result.intent).toBe('existence');
+    expect(result.targetDocumentHint).toBe('episode selections');
+    expect(result.structuredFilters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ columnHint: 'episode', value: '195' }),
+      ])
+    );
+  });
+
+  it('falls back to deterministic structured analysis when LLM throws or returns invalid JSON', async () => {
+    jest.mocked(generateAnswer).mockResolvedValue('NOT VALID JSON {{{');
+
+    const result = await analyzeChatQuery([
+      {
+        role: 'user',
+        content: 'How many manga canon episodes does the anime series have?',
+      },
+    ]);
+
+    expect(result.intent).toBe('count');
+    expect(result.targetDocumentHint).toBe('anime series');
+    expect(result.standaloneQuery).toBe(
+      'How many manga canon episodes does the anime series have?'
+    );
+  });
 });

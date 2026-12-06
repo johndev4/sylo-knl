@@ -329,7 +329,8 @@ async function fetchChunksForDocuments(client, docIds) {
     const { data, error } = await client
       .from("document_chunks")
       .select("id, document_id, content")
-      .in("document_id", docIds);
+      .in("document_id", docIds)
+      .order("chunk_index", { ascending: true });
 
     if (error) throw error;
 
@@ -365,7 +366,7 @@ async function updateChunksEmbeddings(client, updates, dryRun) {
 
       const { error } = await client
         .from("document_chunks")
-        .update({ embedding: embeddingValue })
+        .update({ embedding: embeddingValue, embedding_status: "done" })
         .eq("id", update.chunk_id);
 
       if (error) throw error;

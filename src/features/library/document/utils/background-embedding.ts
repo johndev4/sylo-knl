@@ -33,7 +33,8 @@ export async function processDocumentChunksInBackground(
       .select('id, content')
       .eq('document_id', documentId)
       .in('embedding_status', ['pending', 'failed'])
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .order('chunk_index', { ascending: true });
 
     if (fetchError) {
       logger.error('Background embedding chunk query failed', {

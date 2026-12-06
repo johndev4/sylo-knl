@@ -91,6 +91,7 @@ async function handlePost(
     .select('id, content')
     .eq('embedding_status', 'pending')
     .order('created_at', { ascending: true })
+    .order('chunk_index', { ascending: true })
     .limit(BATCH_SIZE);
 
   if (fetchError) {
@@ -114,6 +115,7 @@ async function handlePost(
       .select('id, content')
       .eq('embedding_status', 'failed')
       .order('created_at', { ascending: true })
+      .order('chunk_index', { ascending: true })
       .limit(BATCH_SIZE);
 
     if (failedError) {

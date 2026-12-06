@@ -17,6 +17,7 @@ export interface RetrievedChunk {
   library_name: string;
   similarity: number;
   tags?: string[];
+  chunk_index?: number;
 }
 
 export interface CitedRetrievedChunk extends RetrievedChunk {
@@ -241,6 +242,34 @@ export async function retrieveChunksByKeywords(
   }
 
   return chunks ?? [];
+}
+
+/**
+ * Retrieve all chunks for a single authorized document in deterministic `chunk_index` order.
+ */
+export async function retrieveOrderedDocumentChunks(
+  documentId: string,
+  libraryIds: string[]
+): Promise<RetrievedChunk[]> {
+  if (!documentId || libraryIds.length === 0) {
+    return [];
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_ordered_document_chunks', {
+    p_document_id: documentId,
+    p_filter_library_ids: libraryIds,
+  });
+
+  if (error) {
+    logger.warn('Ordered document chunk retrieval failed', {
+      documentId,
+      error,
+    });
+    return [];
+  }
+
+  return data ?? [];
 }
 
 /**

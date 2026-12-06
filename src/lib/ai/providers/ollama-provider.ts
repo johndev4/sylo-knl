@@ -5,6 +5,7 @@
 
 import { createOllama } from 'ollama-ai-provider-v2';
 import { streamText, embed, embedMany } from 'ai';
+import { getConfiguredOllamaNumCtx } from '@/lib/ai/rag/token-budget';
 import type {
   GenerateInput,
   GenerateOutput,
@@ -35,12 +36,16 @@ export class OllamaLLMProvider implements LLMProvider {
   async generate(input: GenerateInput): Promise<GenerateOutput> {
     try {
       const model = this.provider(this.llmModel);
+      const numCtx = getConfiguredOllamaNumCtx();
 
       const result = await streamText({
         model,
         system: input.system,
         messages: input.messages,
         temperature: input.temperature ?? 0.7,
+        ...(numCtx !== undefined
+          ? { providerOptions: { ollama: { options: { num_ctx: numCtx } } } }
+          : {}),
       });
 
       // Collect full text from stream
@@ -65,12 +70,16 @@ export class OllamaLLMProvider implements LLMProvider {
   async *stream(input: GenerateInput): AsyncIterable<StreamChunk> {
     try {
       const model = this.provider(this.llmModel);
+      const numCtx = getConfiguredOllamaNumCtx();
 
       const result = streamText({
         model,
         system: input.system,
         messages: input.messages,
         temperature: input.temperature ?? 0.7,
+        ...(numCtx !== undefined
+          ? { providerOptions: { ollama: { options: { num_ctx: numCtx } } } }
+          : {}),
       });
 
       for await (const chunk of result.textStream) {

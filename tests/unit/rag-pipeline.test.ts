@@ -16,11 +16,16 @@ jest.mock('../../src/lib/ai/rag/retrieve', () => ({
   retrieveRelevantChunks: jest.fn(),
   retrieveChunksByTags: jest.fn(),
   retrieveChunksByKeywords: jest.fn(),
+  retrieveOrderedDocumentChunks: jest.fn(async () => []),
   mergeAndRankChunks: jest.fn((vector, tags, keywords) => [
     ...vector,
     ...tags,
     ...keywords,
   ]),
+}));
+
+jest.mock('../../src/lib/ai/rag/structured-retrieve', () => ({
+  retrieveStructuredTableResults: jest.fn(async () => null),
 }));
 
 jest.mock('../../src/lib/ai/rag/query-analyzer', () => ({
@@ -29,6 +34,7 @@ jest.mock('../../src/lib/ai/rag/query-analyzer', () => ({
 
 jest.mock('../../src/lib/ai/rag/context-builder', () => ({
   buildPromptContext: jest.fn(() => 'retrieved library context'),
+  buildStructuredPromptContext: jest.fn(() => 'structured library context'),
   buildSystemPrompt: jest.fn(() => 'library answer prompt'),
   buildConversationalSystemPrompt: jest.fn(),
   buildOutOfScopeSystemPrompt: jest.fn(() => 'out-of-scope prompt'),
@@ -46,7 +52,9 @@ import {
   retrieveRelevantChunks,
   retrieveChunksByTags,
   retrieveChunksByKeywords,
+  retrieveOrderedDocumentChunks,
 } from '@/lib/ai/rag/retrieve';
+import { retrieveStructuredTableResults } from '@/lib/ai/rag/structured-retrieve';
 import { analyzeChatQuery } from '@/lib/ai/rag/query-analyzer';
 import {
   buildOutOfScopeSystemPrompt,
@@ -67,6 +75,9 @@ const BASE_ANALYSIS = {
   clarificationQuestion: '',
   standaloneQuery: 'when does episode 195 air',
   tagKeywords: [],
+  intent: 'general' as const,
+  targetDocumentHint: '',
+  structuredFilters: [],
 };
 
 describe('executeRAGChat', () => {
@@ -89,6 +100,8 @@ describe('executeRAGChat', () => {
       } satisfies RetrievedChunk,
     ]);
     jest.mocked(retrieveChunksByKeywords).mockResolvedValue([]);
+    jest.mocked(retrieveOrderedDocumentChunks).mockResolvedValue([]);
+    jest.mocked(retrieveStructuredTableResults).mockResolvedValue(null);
     jest.mocked(streamAnswer).mockImplementation(async function* () {
       yield { type: 'text', content: 'The date from the library.' };
     });
