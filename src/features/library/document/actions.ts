@@ -1,7 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { chunkText } from '@/lib/ai/chunking';
+import { chunkDocument } from '@/lib/ai/chunking';
+import { extractDocumentTables } from '@/lib/ai/table-parser';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { processDocumentChunksInBackground } from './utils/background-embedding';
@@ -106,8 +107,8 @@ async function createDocumentImpl(
     );
   }
 
-  // Markdown is transient; only plain text is chunked.
-  const chunks = chunkText(markdown);
+  const tables = extractDocumentTables({ contentJson, markdown });
+  const chunks = chunkDocument({ title, markdown, tables });
 
   // Store Document
   const { data: document, error: docError } = await supabase
@@ -128,7 +129,7 @@ async function createDocumentImpl(
     });
   }
 
-  // Store Document and Chunks Atomically (embeddings generated asynchronously)
+  // Store Document, Chunks, and Structured Tables Atomically (embeddings generated asynchronously)
   const { error: saveError } = await supabase.rpc(
     'update_document_with_chunks',
     {
@@ -137,8 +138,16 @@ async function createDocumentImpl(
       p_content_json: contentJson,
       p_tags: tags || [],
       p_author_ids: [user.id],
-      p_chunks: chunks.map((chunkContent) => ({
-        content: chunkContent,
+      p_chunks: chunks.map((chunk) => ({
+        content: chunk.content,
+        chunk_index: chunk.chunkIndex,
+      })),
+      p_tables: tables.map((table) => ({
+        table_index: table.tableIndex,
+        section_heading: table.sectionHeading,
+        headers: table.headers,
+        rows: table.rows,
+        row_count: table.rowCount,
       })),
     }
   );
@@ -213,7 +222,7 @@ async function updateDocumentImpl(
 
   const { data: currentDoc, error: docError } = await supabase
     .from('documents')
-    .select('library_id, updated_at, author_ids, content_json')
+    .select('library_id, title, updated_at, author_ids, content_json')
     .eq('id', parsedDocId)
     .is('deleted_at', null)
     .single();
@@ -261,18 +270,22 @@ async function updateDocumentImpl(
     updatedAuthorIds = [...updatedAuthorIds, user.id];
   }
 
-  // Semantic content change detection (async-cheap-condition-before-await)
+  // Semantic content (or title) change detection (async-cheap-condition-before-await)
   let contentChanged = false;
   let markdown = '';
-  let chunks: string[] = [];
+  let chunks: ReturnType<typeof chunkDocument> = [];
+  let tables: ReturnType<typeof extractDocumentTables> = [];
 
-  if (contentModified !== false) {
+  if (contentModified !== false || title.trim() !== currentDoc.title.trim()) {
     const incomingMarkdown = await serverConvertBlocksToMarkdown(contentJson);
     const currentMarkdown = await serverConvertBlocksToMarkdown(
       currentDoc.content_json
     );
 
-    if (incomingMarkdown.trim() !== currentMarkdown.trim()) {
+    if (
+      incomingMarkdown.trim() !== currentMarkdown.trim() ||
+      title.trim() !== currentDoc.title.trim()
+    ) {
       contentChanged = true;
       markdown = incomingMarkdown;
 
@@ -283,11 +296,12 @@ async function updateDocumentImpl(
         );
       }
 
-      chunks = chunkText(markdown);
+      tables = extractDocumentTables({ contentJson, markdown });
+      chunks = chunkDocument({ title, markdown, tables });
     }
   }
 
-  // Save document and chunks atomically if content changed (embeddings generated asynchronously)
+  // Save document, chunks, and structured tables atomically if content or title changed
   if (contentChanged) {
     const { error: saveError } = await supabase.rpc(
       'update_document_with_chunks',
@@ -297,8 +311,16 @@ async function updateDocumentImpl(
         p_content_json: contentJson,
         p_tags: tags || [],
         p_author_ids: updatedAuthorIds,
-        p_chunks: chunks.map((chunkContent) => ({
-          content: chunkContent,
+        p_chunks: chunks.map((chunk) => ({
+          content: chunk.content,
+          chunk_index: chunk.chunkIndex,
+        })),
+        p_tables: tables.map((table) => ({
+          table_index: table.tableIndex,
+          section_heading: table.sectionHeading,
+          headers: table.headers,
+          rows: table.rows,
+          row_count: table.rowCount,
         })),
       }
     );
