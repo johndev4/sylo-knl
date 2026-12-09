@@ -200,7 +200,7 @@ export function extractStructuredQueryFallback(queryText: string): {
     });
   };
 
-  // 1. Extract quoted values (e.g., 'Conan vs. the Black Organization')
+  // 1. Extract quoted values (e.g., 'North Warehouse')
   const quotedPattern = /(['"])([^'"]{2,120})\1(?:\s+([a-z]+))?/gi;
   for (const match of normalized.matchAll(quotedPattern)) {
     const quotedVal = match[2].trim();
@@ -261,27 +261,27 @@ Tasks:
 3. "isUserCorrection": Set to true ONLY when ALL of the following hold:
    - isDocumentActionRequest and isOutOfScope are both false.
    - The user's latest message contradicts, disputes, or corrects a specific factual claim that the assistant made earlier in this conversation (e.g., "episode 195 was aired July not June", "it was July not June", "actually the date is X", "you're wrong, it's Y", "no, that's incorrect").
-   - The conversation history clearly establishes the subject and fact being disputed (e.g. prior assistant turn already mentioned "Episode 195 of Detective Conan aired on June 19, 2000").
+   - The conversation history clearly establishes the subject and fact being disputed (e.g. prior assistant turn already mentioned "SKU WDG-101 costs $14.50").
    - If there is no prior assistant factual claim being disputed in the conversation history, set this to false.
-4. "correctionSearchQuery": When isUserCorrection is true, provide a concise standalone search query designed to retrieve the true facts about the disputed item from the libraries (e.g., "Detective Conan episode 195 air date"). Otherwise return an empty string.
+4. "correctionSearchQuery": When isUserCorrection is true, provide a concise standalone search query designed to retrieve the true facts about the disputed item from the libraries (e.g., "SKU WDG-101 price"). Otherwise return an empty string.
 5. "isConversationalOnly": Set to true IF AND ONLY IF the user's message is a greeting, small talk, pleasantry, acknowledgment, question about how to use Sylo, or asking about the conversation history itself (e.g. "summarize what we discussed", "repeat your last point", "hello", "thank you") that requires NO external knowledge base document retrieval. Questions asking for summaries, main topics, or key takeaways from library documents require retrieval and are NOT conversational-only. If isDocumentActionRequest, isOutOfScope, or isUserCorrection is true, set this to false.
 6. "needsClarification": Set to true ONLY when ALL of the following are true:
    - isDocumentActionRequest, isOutOfScope, isUserCorrection, and isConversationalOnly are all false.
    - Either (a) the request is too broad or underspecified to search effectively without narrowing, OR (b) the question contains a specific entity or reference (e.g. an episode number, a chapter, a character name fragment, a product SKU, a date) that cannot be resolved to a subject/topic/series from conversation history or the selected libraries.
    - The conversation history does NOT already establish the missing subject or scope (e.g. if a prior assistant message already identified the show, needsClarification must be false).
    - The query is NOT a broad library overview request (e.g. "What is this library about?" or "List all documents") — those proceed to retrieval even without a named subject.
-   - If the user's latest message looks like a direct answer to a clarifying question the assistant just asked (e.g. a single proper noun reply such as "Naruto" or "Detective Conan" after the assistant asked which show they meant), set needsClarification to false.
+   - If the user's latest message looks like a direct answer to a clarifying question the assistant just asked (e.g. a product category after the assistant asked which inventory they meant), set needsClarification to false.
 7. "clarificationQuestion": When needsClarification is true, provide one concise, brief question asking for the missing context or narrowing the overly broad topic so the pipeline can ask the user (e.g. "Which show, series, or topic does episode 195 belong to?"). Otherwise return an empty string.
 8. "standaloneQuery": A standalone, clear search query rewritten to resolve pronouns ("it", "they", "the first one", "that project") and conversational references using prior messages, suitable for vector search. When the user's latest message answers a prior clarifying question from the assistant, merge the original question and the clarification into one complete query here. If isUserCorrection is true, provide the correctionSearchQuery here as well. If isDocumentActionRequest, isConversationalOnly, isOutOfScope, or needsClarification is true, provide an empty string.
 9. "tagKeywords": Array of 1 to 5 concise, lowercase topic keywords or potential document tags (e.g. ["architecture", "auth", "onboarding"]) extracted from the user's question or disputed subject. If isDocumentActionRequest, isConversationalOnly, isOutOfScope, or needsClarification is true or no clear topics exist, return an empty array.
 10. "intent": Classify the query type for table/structured retrieval:
    - "existence": asking whether an item/entry is included/present/listed in a table or list (e.g., "Is episode 195 included in the episode selections list?").
-   - "lookup": matching a row by one or more columns and reading another column (e.g., "What is the anime episode equivalent of episode 1 of the 'Conan vs. the Black Organization' arc?").
+   - "lookup": matching a row by one or more columns and reading another column (e.g., "Who teaches course CS-204?").
    - "count": asking "how many" items exist in a whole table or within a group/category (e.g., "How many manga canon episodes...", "How many episodes are in the '...' arc?").
    - "list": asking to list/enumerate matching rows from a table.
    - "general": any non-tabular question, summary, or broad overview.
 11. "targetDocumentHint": Optional concise name/phrase of the document or list named or implied by the user (e.g., "episode selections", "anime series", "product inventory"), or "" if none.
-12. "structuredFilters": Array of { "columnHint"?: string, "value": string } representing row-level filter criteria from the query (e.g., [{"columnHint": "arc", "value": "Conan vs. the Black Organization"}, {"columnHint": "arc ep", "value": "1"}]). Do NOT put the document name itself in structuredFilters. Return [] if counting a whole table or for general queries.
+12. "structuredFilters": Array of { "columnHint"?: string, "value": string } representing row-level filter criteria from the query (e.g., [{"columnHint": "course code", "value": "CS-204"}]). Do NOT put the document name itself in structuredFilters. Return [] if counting a whole table or for general queries.
 
 Return ONLY a valid JSON object in this exact shape without extra commentary:
 {

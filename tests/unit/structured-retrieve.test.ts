@@ -6,8 +6,6 @@ jest.mock('../../src/lib/supabase/server', () => ({
   createClient: jest.fn(),
 }));
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { createClient } from '@/lib/supabase/server';
 import { extractTablesFromMarkdown } from '@/lib/ai/table-parser';
 import {
@@ -21,8 +19,6 @@ import {
   SYNTHETIC_INCIDENT_LOG_MD,
   SYNTHETIC_PRODUCT_INVENTORY_MD,
 } from './fixtures/synthetic-tables';
-
-const FIXTURES_DIR = path.join(__dirname, 'fixtures');
 
 function loadStoredTable(
   markdown: string,
@@ -50,105 +46,82 @@ function loadStoredTable(
 }
 
 describe('structured-retrieve evaluation', () => {
-  const selectionsMd = fs.readFileSync(
-    path.join(FIXTURES_DIR, 'detective-conan-episode-selections.md'),
-    'utf8'
-  );
-  const seriesMd = fs.readFileSync(
-    path.join(FIXTURES_DIR, 'detective-conan-anime-series.md'),
-    'utf8'
-  );
-
-  const selectionsTable = loadStoredTable(selectionsMd, {
-    documentId: 'doc-selections',
-    documentTitle: 'Detective Conan: Episode Selections',
-    tags: ['DETECTIVE CONAN', 'CASE CLOSED', 'ANIME'],
+  const productTable = loadStoredTable(SYNTHETIC_PRODUCT_INVENTORY_MD, {
+    documentId: 'doc-inventory',
+    documentTitle: 'Warehouse Product Inventory',
+    tags: ['OPERATIONS', 'CATALOG'],
   });
-  const seriesTable = loadStoredTable(seriesMd, {
-    documentId: 'doc-series',
-    documentTitle: 'Detective Conan Anime Series',
-    tags: ['DETECTIVE CONAN', 'CASE CLOSED', 'ANIME'],
+  const incidentTable = loadStoredTable(SYNTHETIC_INCIDENT_LOG_MD, {
+    documentId: 'doc-incidents',
+    documentTitle: 'Production Cloud Incident Log',
+    tags: ['OPERATIONS', 'SRE'],
   });
-  const conanTables = [selectionsTable, seriesTable];
+  const courseTable = loadStoredTable(SYNTHETIC_COURSE_CATALOG_MD, {
+    documentId: 'doc-courses',
+    documentTitle: 'Computer Science Course Catalog',
+    tags: ['ACADEMICS', 'CATALOG'],
+  });
+  const syntheticTables = [productTable, incidentTable, courseTable];
 
-  it('answers negative existence check from Episode Selections only without mixing Anime Series', () => {
-    const q = 'Is episode 195 included in the episode selections list?';
+  it('answers negative existence check from the named inventory only', () => {
+    const q = 'Is SKU WDG-999 listed in the product inventory?';
     const analysis = extractStructuredQueryFallback(q);
-    const result = evaluateStructuredTablesQuery(conanTables, q, analysis);
+    const result = evaluateStructuredTablesQuery(syntheticTables, q, analysis);
 
     expect(result).not.toBeNull();
-    expect(result!.documentId).toBe('doc-selections');
+    expect(result!.documentId).toBe('doc-inventory');
     expect(result!.intent).toBe('existence');
     expect(result!.exists).toBe(false);
     expect(result!.matchedCount).toBe(0);
-    expect(result!.totalTableRows).toBe(70);
+    expect(result!.totalTableRows).toBe(5);
     expect(result!.strictDocumentScoped).toBe(true);
   });
 
-  it('answers mapping lookup across columns in Episode Selections', () => {
+  it('answers a course lookup across columns in the course catalog', () => {
     const q =
-      "What is the anime episode equivalent of episode 1 of the 'Conan vs. the Black Organization' arc in the episode selections?";
+      "What is the instructor of course 'CS-204' in the course catalog?";
     const analysis = extractStructuredQueryFallback(q);
-    const result = evaluateStructuredTablesQuery(conanTables, q, analysis);
+    const result = evaluateStructuredTablesQuery(syntheticTables, q, analysis);
 
     expect(result).not.toBeNull();
-    expect(result!.documentId).toBe('doc-selections');
+    expect(result!.documentId).toBe('doc-courses');
     expect(result!.intent).toBe('lookup');
     expect(result!.matchedCount).toBe(1);
     expect(result!.matchedRows[0]).toEqual([
-      '1',
-      '1',
-      'Conan vs. the Black Organization',
-      '1',
-      'The Roller Coaster Murder Case',
+      'CS-204',
+      'AI & ML',
+      '4',
+      'Applied Vector Search',
+      'Prof. Kim',
     ]);
   });
 
-  it('computes exact whole-table count for Anime Series without mixing Episode Selections', () => {
-    const q = 'How many manga canon episodes does the anime series have?';
+  it('computes exact whole-table count for the incident log', () => {
+    const q = 'How many entries are in the incident log?';
     const analysis = extractStructuredQueryFallback(q);
-    const result = evaluateStructuredTablesQuery(conanTables, q, analysis);
+    const result = evaluateStructuredTablesQuery(syntheticTables, q, analysis);
 
     expect(result).not.toBeNull();
-    expect(result!.documentId).toBe('doc-series');
+    expect(result!.documentId).toBe('doc-incidents');
     expect(result!.intent).toBe('count');
-    expect(result!.matchedCount).toBe(seriesTable.rowCount);
-    expect(result!.totalTableRows).toBe(seriesTable.rowCount);
+    expect(result!.matchedCount).toBe(6);
+    expect(result!.totalTableRows).toBe(incidentTable.rowCount);
     expect(result!.strictDocumentScoped).toBe(true);
   });
 
-  it('computes exact within-group count (14) for Conan vs. the Black Organization arc', () => {
-    const q =
-      "How many episodes are in the 'Conan vs. the Black Organization' arc of the episode selections?";
+  it('computes an exact within-group incident count', () => {
+    const q = 'How many P1 incidents are in the incident log?';
     const analysis = extractStructuredQueryFallback(q);
-    const result = evaluateStructuredTablesQuery(conanTables, q, analysis);
+    const result = evaluateStructuredTablesQuery(syntheticTables, q, analysis);
 
     expect(result).not.toBeNull();
-    expect(result!.documentId).toBe('doc-selections');
+    expect(result!.documentId).toBe('doc-incidents');
     expect(result!.intent).toBe('count');
-    expect(result!.matchedCount).toBe(14);
-    expect(result!.matchedRows).toHaveLength(14);
+    expect(result!.matchedCount).toBe(3);
+    expect(result!.matchedRows).toHaveLength(3);
   });
 
   it('handles all 4 question types across 3 completely different synthetic tables', () => {
-    const syntheticTables = [
-      loadStoredTable(SYNTHETIC_PRODUCT_INVENTORY_MD, {
-        documentId: 'doc-inv',
-        documentTitle: 'Warehouse Product Inventory',
-        tags: ['OPERATIONS', 'CATALOG'],
-      }),
-      loadStoredTable(SYNTHETIC_INCIDENT_LOG_MD, {
-        documentId: 'doc-inc',
-        documentTitle: 'Production Cloud Incident Log',
-        tags: ['OPERATIONS', 'SRE'],
-      }),
-      loadStoredTable(SYNTHETIC_COURSE_CATALOG_MD, {
-        documentId: 'doc-crs',
-        documentTitle: 'Computer Science Course Catalog',
-        tags: ['ACADEMICS', 'CATALOG'],
-      }),
-    ];
-
     // 1. Existence (negative): SKU WDG-999 not in Product Inventory
     const q1 = 'Is SKU WDG-999 listed in the product inventory?';
     const r1 = evaluateStructuredTablesQuery(
@@ -156,7 +129,7 @@ describe('structured-retrieve evaluation', () => {
       q1,
       extractStructuredQueryFallback(q1)
     );
-    expect(r1?.documentId).toBe('doc-inv');
+    expect(r1?.documentId).toBe('doc-inventory');
     expect(r1?.exists).toBe(false);
     expect(r1?.matchedCount).toBe(0);
 
@@ -168,7 +141,7 @@ describe('structured-retrieve evaluation', () => {
       q2,
       extractStructuredQueryFallback(q2)
     );
-    expect(r2?.documentId).toBe('doc-crs');
+    expect(r2?.documentId).toBe('doc-courses');
     expect(r2?.matchedCount).toBe(1);
     expect(r2?.matchedRows[0][4]).toBe('Prof. Kim');
 
@@ -179,21 +152,17 @@ describe('structured-retrieve evaluation', () => {
       q3,
       extractStructuredQueryFallback(q3)
     );
-    expect(r3?.documentId).toBe('doc-inc');
+    expect(r3?.documentId).toBe('doc-incidents');
     expect(r3?.matchedCount).toBe(6);
 
     // 4. Count within group: How many P1 incidents in incident log?
     const q4 = 'How many P1 incidents are in the incident log?';
-    const r4 = evaluateStructuredTablesQuery(
-      syntheticTables,
-      q4,
-      {
-        intent: 'count',
-        targetDocumentHint: 'incident log',
-        structuredFilters: [{ columnHint: 'severity', value: 'P1' }],
-      }
-    );
-    expect(r4?.documentId).toBe('doc-inc');
+    const r4 = evaluateStructuredTablesQuery(syntheticTables, q4, {
+      intent: 'count',
+      targetDocumentHint: 'incident log',
+      structuredFilters: [{ columnHint: 'severity', value: 'P1' }],
+    });
+    expect(r4?.documentId).toBe('doc-incidents');
     expect(r4?.matchedCount).toBe(3);
   });
 

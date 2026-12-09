@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   extractDocumentTables,
   extractTablesFromBlockNote,
@@ -10,8 +8,6 @@ import {
   SYNTHETIC_INCIDENT_LOG_MD,
   SYNTHETIC_PRODUCT_INVENTORY_MD,
 } from './fixtures/synthetic-tables';
-
-const FIXTURES_DIR = path.join(__dirname, 'fixtures');
 
 function countMarkdownPipeRows(markdown: string): number {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
@@ -33,52 +29,45 @@ function countMarkdownPipeRows(markdown: string): number {
 }
 
 describe('table-parser', () => {
-  it('parses Detective Conan Episode Selections fixture including empty markdown header row', () => {
-    const md = fs.readFileSync(
-      path.join(FIXTURES_DIR, 'detective-conan-episode-selections.md'),
-      'utf8'
-    );
+  it('parses a product inventory table and its values', () => {
+    const md = SYNTHETIC_PRODUCT_INVENTORY_MD;
     const tables = extractTablesFromMarkdown(md);
-    // Total pipe rows after divider is 71 (1 bold header row + 70 data rows)
     const rawPipeRowsAfterDivider = countMarkdownPipeRows(md);
-    expect(rawPipeRowsAfterDivider).toBe(71);
+    expect(rawPipeRowsAfterDivider).toBe(5);
 
     expect(tables).toHaveLength(1);
-    expect(tables[0].sectionHeading).toBe(
-      'Chronological List of Episode Selections:'
-    );
+    expect(tables[0].sectionHeading).toBe('Active SKU Catalog');
     expect(tables[0].headers).toEqual([
-      'Watch Order',
-      'Anime Ep #',
-      'Story Arc',
-      'Arc Ep #',
-      'Episode Title',
+      'SKU',
+      'Item Name',
+      'Category',
+      'Warehouse Zone',
+      'Unit Price',
     ]);
-    expect(tables[0].rowCount).toBe(70);
-    expect(tables[0].rows).toHaveLength(70);
+    expect(tables[0].rowCount).toBe(5);
+    expect(tables[0].rows).toHaveLength(5);
     expect(tables[0].rows[0]).toEqual([
-      '1',
-      '1',
-      'Conan vs. the Black Organization',
-      '1',
-      'The Roller Coaster Murder Case',
+      'WDG-101',
+      'Precision Bearing v1.2',
+      'Hardware',
+      'North',
+      '$14.50',
     ]);
   });
 
-  it('parses Detective Conan Anime Series fixture accurately', () => {
-    const md = fs.readFileSync(
-      path.join(FIXTURES_DIR, 'detective-conan-anime-series.md'),
-      'utf8'
-    );
+  it('parses an incident log table accurately', () => {
+    const md = SYNTHETIC_INCIDENT_LOG_MD;
     const expectedRows = countMarkdownPipeRows(md);
     const tables = extractTablesFromMarkdown(md);
 
     expect(tables).toHaveLength(1);
-    expect(tables[0].sectionHeading).toBe('List of Manga Canon Episodes:');
+    expect(tables[0].sectionHeading).toBe('Q4 Outage Tracker');
     expect(tables[0].headers).toEqual([
-      'Anime Ep #',
-      'Episode Title',
-      'Air Date',
+      'Incident ID',
+      'Severity',
+      'Service',
+      'Owner Team',
+      'Duration Mins',
     ]);
     expect(tables[0].rowCount).toBe(expectedRows);
     expect(tables[0].rows).toHaveLength(expectedRows);
@@ -101,13 +90,21 @@ describe('table-parser', () => {
                 {
                   type: 'tableCell',
                   content: [
-                    { type: 'text', text: 'Watch Order', styles: { bold: true } },
+                    {
+                      type: 'text',
+                      text: 'Watch Order',
+                      styles: { bold: true },
+                    },
                   ],
                 },
                 {
                   type: 'tableCell',
                   content: [
-                    { type: 'text', text: 'Anime Ep #', styles: { bold: true } },
+                    {
+                      type: 'text',
+                      text: 'Anime Ep #',
+                      styles: { bold: true },
+                    },
                   ],
                 },
               ],

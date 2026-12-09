@@ -20,7 +20,12 @@ const chatRequestSchema = z.object({
     .array(
       z.object({ role: z.enum(['user', 'assistant']), content: z.string() })
     )
-    .min(1, 'messages must be a non-empty array'),
+    .min(1, 'messages must be a non-empty array')
+    .max(100, 'messages may contain at most 100 entries')
+    .refine(
+      (messages) => messages[messages.length - 1]?.role === 'user',
+      'the latest message must be from the user'
+    ),
   libraryIds: z
     .array(z.string().uuid())
     .min(1, 'At least one libraryId is required'),

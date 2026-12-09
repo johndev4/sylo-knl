@@ -73,7 +73,7 @@ const BASE_ANALYSIS = {
   isConversationalOnly: false,
   needsClarification: false,
   clarificationQuestion: '',
-  standaloneQuery: 'when does episode 195 air',
+  standaloneQuery: 'what category is SKU WDG-101',
   tagKeywords: [],
   intent: 'general' as const,
   targetDocumentHint: '',
@@ -91,11 +91,11 @@ describe('executeRAGChat', () => {
     jest.mocked(retrieveRelevantChunks).mockResolvedValue([]);
     jest.mocked(retrieveChunksByTags).mockResolvedValue([
       {
-        id: 'episode-195',
-        document_id: 'episode-guide',
-        content: 'Episode 195 aired on the documented date.',
-        title: 'Episode Guide',
-        library_name: 'Anime',
+        id: 'sku-101',
+        document_id: 'product-inventory',
+        content: 'SKU WDG-101 is a hardware item.',
+        title: 'Warehouse Product Inventory',
+        library_name: 'Operations',
         similarity: 0.95,
       } satisfies RetrievedChunk,
     ]);
@@ -109,7 +109,7 @@ describe('executeRAGChat', () => {
 
   it('searches a mentioned library source before considering an out-of-scope refusal', async () => {
     const messages = [
-      { role: 'user' as const, content: 'when does episode 195 air?' },
+      { role: 'user' as const, content: 'what category is SKU WDG-101?' },
     ];
     const output = [];
 
@@ -117,24 +117,24 @@ describe('executeRAGChat', () => {
       messages[0].content,
       ['library-id'],
       messages,
-      ['Anime'],
-      { documentIds: [], tags: ['Detective Conan'] }
+      ['Operations'],
+      { documentIds: [], tags: ['Warehouse Inventory'] }
     )) {
       output.push(chunk);
     }
 
     expect(retrieveChunksByTags).toHaveBeenCalledWith(
       ['library-id'],
-      ['Detective Conan'],
+      ['Warehouse Inventory'],
       12
     );
     expect(buildSystemPrompt).toHaveBeenCalledWith(
       'retrieved library context',
-      ['Anime']
+      ['Operations']
     );
     expect(attachDocumentLinks).toHaveBeenCalledWith(
       expect.arrayContaining([
-        expect.objectContaining({ document_id: 'episode-guide' }),
+        expect.objectContaining({ document_id: 'product-inventory' }),
       ]),
       ['library-id']
     );
@@ -149,13 +149,12 @@ describe('executeRAGChat', () => {
     jest.mocked(analyzeChatQuery).mockResolvedValue({
       ...BASE_ANALYSIS,
       needsClarification: true,
-      clarificationQuestion:
-        'Which show, series, or topic does episode 195 belong to?',
+      clarificationQuestion: 'Which inventory are you asking about?',
       standaloneQuery: '',
     });
 
     const messages = [
-      { role: 'user' as const, content: 'when does episode 195 aired?' },
+      { role: 'user' as const, content: 'what does item 101 cost?' },
     ];
     const output = [];
 
@@ -163,14 +162,14 @@ describe('executeRAGChat', () => {
       messages[0].content,
       ['library-id'],
       messages,
-      ['Anime']
+      ['Operations']
     )) {
       output.push(chunk);
     }
 
     expect(buildClarificationSystemPrompt).toHaveBeenCalledWith(
-      ['Anime'],
-      'Which show, series, or topic does episode 195 belong to?'
+      ['Operations'],
+      'Which inventory are you asking about?'
     );
     expect(generateEmbedding).not.toHaveBeenCalled();
     expect(retrieveRelevantChunks).not.toHaveBeenCalled();
@@ -186,13 +185,12 @@ describe('executeRAGChat', () => {
     jest.mocked(analyzeChatQuery).mockResolvedValue({
       ...BASE_ANALYSIS,
       needsClarification: true,
-      clarificationQuestion:
-        'Which show, series, or topic does episode 195 belong to?',
+      clarificationQuestion: 'Which inventory are you asking about?',
       standaloneQuery: '',
     });
 
     const messages = [
-      { role: 'user' as const, content: 'when does episode 195 aired?' },
+      { role: 'user' as const, content: 'what does item 101 cost?' },
     ];
     const output = [];
 
@@ -200,8 +198,8 @@ describe('executeRAGChat', () => {
       messages[0].content,
       ['library-id'],
       messages,
-      ['Anime'],
-      { documentIds: [], tags: ['Detective Conan'] }
+      ['Operations'],
+      { documentIds: [], tags: ['Warehouse Inventory'] }
     )) {
       output.push(chunk);
     }
@@ -215,20 +213,20 @@ describe('executeRAGChat', () => {
     jest.mocked(analyzeChatQuery).mockResolvedValue({
       ...BASE_ANALYSIS,
       isUserCorrection: true,
-      correctionSearchQuery: 'Detective Conan episode 195 air date',
-      standaloneQuery: 'Detective Conan episode 195 air date',
-      tagKeywords: ['detective conan'],
+      correctionSearchQuery: 'SKU WDG-101 price',
+      standaloneQuery: 'SKU WDG-101 price',
+      tagKeywords: ['warehouse inventory'],
     });
 
     const messages = [
-      { role: 'user' as const, content: 'when does episode 195 aired?' },
+      { role: 'user' as const, content: 'what does SKU WDG-101 cost?' },
       {
         role: 'assistant' as const,
-        content: 'Episode 195 of Detective Conan aired June 19, 2000.',
+        content: 'SKU WDG-101 costs $14.50 according to the inventory.',
       },
       {
         role: 'user' as const,
-        content: 'episode 195 was aired July not June',
+        content: 'WDG-101 costs $19.50, not $14.50',
       },
     ];
     const output = [];
@@ -237,33 +235,31 @@ describe('executeRAGChat', () => {
       messages[2].content,
       ['library-id'],
       messages,
-      ['Anime']
+      ['Operations']
     )) {
       output.push(chunk);
     }
 
-    expect(generateEmbedding).toHaveBeenCalledWith(
-      'Detective Conan episode 195 air date'
-    );
+    expect(generateEmbedding).toHaveBeenCalledWith('SKU WDG-101 price');
     expect(retrieveRelevantChunks).toHaveBeenCalled();
     expect(retrieveChunksByTags).toHaveBeenCalledWith(
       ['library-id'],
-      ['detective conan'],
+      ['warehouse inventory'],
       8
     );
     expect(retrieveChunksByKeywords).toHaveBeenCalledWith(
-      'Detective Conan episode 195 air date',
+      'SKU WDG-101 price',
       ['library-id'],
       12,
       undefined
     );
     expect(buildCorrectionVerificationSystemPrompt).toHaveBeenCalledWith(
       'retrieved library context',
-      ['Anime']
+      ['Operations']
     );
     expect(attachDocumentLinks).toHaveBeenCalledWith(
       expect.arrayContaining([
-        expect.objectContaining({ document_id: 'episode-guide' }),
+        expect.objectContaining({ document_id: 'product-inventory' }),
       ]),
       ['library-id']
     );

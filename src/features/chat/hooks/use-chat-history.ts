@@ -7,6 +7,55 @@ import { logger } from '@/lib/logging/logger';
 const STORAGE_PREFIX = 'sylo:chat-history:v1:';
 const MAX_MESSAGES = 100;
 
+export interface ConversationMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export function mergeStoredAndRequestMessages(
+  storedMessages: ConversationMessage[],
+  requestMessages: ConversationMessage[],
+  limit: number = MAX_MESSAGES
+): ConversationMessage[] {
+  if (storedMessages.length === 0) {
+    return requestMessages
+      .filter((message) => message.content.trim().length > 0)
+      .slice(-limit);
+  }
+
+  if (requestMessages.length === 0) {
+    return storedMessages
+      .filter((message) => message.content.trim().length > 0)
+      .slice(-limit);
+  }
+
+  let overlap = 0;
+  const maxOverlap = Math.min(storedMessages.length, requestMessages.length);
+  for (let size = maxOverlap; size > 0; size--) {
+    const storedSuffix = storedMessages.slice(-size);
+    const requestPrefix = requestMessages.slice(0, size);
+    if (
+      storedSuffix.every(
+        (message, index) =>
+          message.role === requestPrefix[index].role &&
+          message.content.trim() === requestPrefix[index].content.trim()
+      )
+    ) {
+      overlap = size;
+      break;
+    }
+  }
+
+  const merged =
+    overlap > 0
+      ? [...storedMessages, ...requestMessages.slice(overlap)]
+      : [...storedMessages, ...requestMessages];
+
+  return merged
+    .filter((message) => message.content.trim().length > 0)
+    .slice(-limit);
+}
+
 interface StoredChatHistory<METADATA = unknown> {
   version: 1;
   updatedAt: number;

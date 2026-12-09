@@ -1,6 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
 jest.mock('../../src/lib/ai/embeddings', () => ({
   generateEmbedding: jest.fn(async () => [0.1, 0.2, 0.3]),
 }));
@@ -14,7 +11,7 @@ jest.mock('../../src/lib/ai/rag/retrieve', () => ({
   attachDocumentLinks: jest.fn(async (chunks) =>
     chunks.map((chunk) => ({
       ...chunk,
-      document_url: `/hub/libraries/lib-conan/documents/${chunk.document_id}`,
+      document_url: `/hub/libraries/lib-test/documents/${chunk.document_id}`,
     }))
   ),
   retrieveRelevantChunks: jest.fn(async () => []),
@@ -25,9 +22,7 @@ jest.mock('../../src/lib/ai/rag/retrieve', () => ({
 }));
 
 jest.mock('../../src/lib/ai/rag/structured-retrieve', () => {
-  const actual = jest.requireActual(
-    '../../src/lib/ai/rag/structured-retrieve'
-  );
+  const actual = jest.requireActual('../../src/lib/ai/rag/structured-retrieve');
   return {
     ...actual,
     retrieveStructuredTableResults: jest.fn(),
@@ -46,9 +41,11 @@ import {
   type StoredDocumentTable,
 } from '@/lib/ai/rag/structured-retrieve';
 import { executeRAGChat } from '@/lib/ai/rag/pipeline';
-import { SYNTHETIC_INCIDENT_LOG_MD } from './fixtures/synthetic-tables';
-
-const FIXTURES_DIR = path.join(__dirname, 'fixtures');
+import {
+  SYNTHETIC_COURSE_CATALOG_MD,
+  SYNTHETIC_INCIDENT_LOG_MD,
+  SYNTHETIC_PRODUCT_INVENTORY_MD,
+} from './fixtures/synthetic-tables';
 
 function loadTable(
   markdown: string,
@@ -60,7 +57,7 @@ function loadTable(
   return {
     documentId,
     documentTitle,
-    libraryId: 'lib-conan',
+    libraryId: 'lib-test',
     libraryName: 'Knowledge Library',
     tags,
     tableIndex: parsed.tableIndex,
@@ -72,26 +69,17 @@ function loadTable(
 }
 
 describe('executeRAGChat golden structured retrieval tests', () => {
-  const selectionsMd = fs.readFileSync(
-    path.join(FIXTURES_DIR, 'detective-conan-episode-selections.md'),
-    'utf8'
+  const inventoryTable = loadTable(
+    SYNTHETIC_PRODUCT_INVENTORY_MD,
+    'doc-inventory',
+    'Warehouse Product Inventory',
+    ['OPERATIONS', 'CATALOG']
   );
-  const seriesMd = fs.readFileSync(
-    path.join(FIXTURES_DIR, 'detective-conan-anime-series.md'),
-    'utf8'
-  );
-
-  const selectionsTable = loadTable(
-    selectionsMd,
-    'doc-selections',
-    'Detective Conan: Episode Selections',
-    ['DETECTIVE CONAN', 'CASE CLOSED', 'ANIME']
-  );
-  const seriesTable = loadTable(
-    seriesMd,
-    'doc-series',
-    'Detective Conan Anime Series',
-    ['DETECTIVE CONAN', 'CASE CLOSED', 'ANIME']
+  const courseTable = loadTable(
+    SYNTHETIC_COURSE_CATALOG_MD,
+    'doc-courses',
+    'Computer Science Course Catalog',
+    ['ACADEMICS', 'CATALOG']
   );
   const incidentTable = loadTable(
     SYNTHETIC_INCIDENT_LOG_MD,
@@ -100,7 +88,7 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     ['SRE']
   );
 
-  const allTables = [selectionsTable, seriesTable, incidentTable];
+  const allTables = [inventoryTable, courseTable, incidentTable];
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -126,7 +114,7 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     const messages = [{ role: 'user' as const, content: question }];
     for await (const _chunk of executeRAGChat(
       question,
-      ['lib-conan'],
+      ['lib-test'],
       messages,
       ['Knowledge Library']
     )) {
@@ -137,8 +125,8 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     return jest.mocked(streamAnswer).mock.calls[0][0];
   }
 
-  it('1. Existence (negative check): Episode 195 in Episode Selections passes 0-match verification without Anime Series leakage', async () => {
-    const q = 'Is episode 195 included in the episode selections list?';
+  it('1. Existence (negative check): an absent SKU is not mixed with other documents', async () => {
+    const q = 'Is SKU WDG-999 listed in the product inventory?';
     const prompt = await runGoldenQuestion(q, {
       isDocumentActionRequest: false,
       isOutOfScope: false,
@@ -146,24 +134,24 @@ describe('executeRAGChat golden structured retrieval tests', () => {
       isConversationalOnly: false,
       needsClarification: false,
       standaloneQuery: q,
-      tagKeywords: ['detective conan', 'episode selections'],
+      tagKeywords: ['warehouse inventory', 'WDG-999'],
       intent: 'existence',
-      targetDocumentHint: 'episode selections',
-      structuredFilters: [{ columnHint: 'Anime Ep #', value: '195' }],
+      targetDocumentHint: 'product inventory',
+      structuredFilters: [{ columnHint: 'SKU', value: 'WDG-999' }],
     });
 
     expect(prompt).toContain(
-      '[Detective Conan: Episode Selections](/hub/libraries/lib-conan/documents/doc-selections)'
+      '[Warehouse Product Inventory](/hub/libraries/lib-test/documents/doc-inventory)'
     );
+    expect(prompt).toContain('reconcile');
     expect(prompt).toContain('0 (NOT FOUND)');
-    expect(prompt).toContain('Total data rows in table: 70');
+    expect(prompt).toContain('Total data rows in table: 5');
     expect(prompt).toContain('Do NOT present neighboring entries as matches');
-    expect(prompt).not.toContain('The Significant Music Box');
+    expect(prompt).not.toContain('Production Cloud Incident Log');
   });
 
-  it('2. Mapping lookup: Episode 1 of Conan vs. the Black Organization arc in Episode Selections', async () => {
-    const q =
-      "What is the anime episode equivalent of episode 1 of the 'Conan vs. the Black Organization' arc in the episode selections?";
+  it('2. Mapping lookup: course code resolves to its instructor', async () => {
+    const q = 'Who teaches course CS-204 in the course catalog?';
     const prompt = await runGoldenQuestion(q, {
       isDocumentActionRequest: false,
       isOutOfScope: false,
@@ -171,26 +159,25 @@ describe('executeRAGChat golden structured retrieval tests', () => {
       isConversationalOnly: false,
       needsClarification: false,
       standaloneQuery: q,
-      tagKeywords: ['detective conan', 'episode selections'],
+      tagKeywords: ['course catalog', 'CS-204'],
       intent: 'lookup',
-      targetDocumentHint: 'episode selections',
-      structuredFilters: [
-        { columnHint: 'Story Arc', value: 'Conan vs. the Black Organization' },
-        { columnHint: 'Arc Ep #', value: '1' },
-      ],
+      targetDocumentHint: 'course catalog',
+      structuredFilters: [{ columnHint: 'Course Code', value: 'CS-204' }],
     });
 
     expect(prompt).toContain(
-      '[Detective Conan: Episode Selections](/hub/libraries/lib-conan/documents/doc-selections)'
+      '[Computer Science Course Catalog](/hub/libraries/lib-test/documents/doc-courses)'
     );
-    expect(prompt).toContain('Exact matching row count (computed by server): 1');
     expect(prompt).toContain(
-      '| 1 | 1 | Conan vs. the Black Organization | 1 | The Roller Coaster Murder Case |'
+      'Exact matching row count (computed by server): 1'
+    );
+    expect(prompt).toContain(
+      '| CS-204 | AI & ML | 4 | Applied Vector Search | Prof. Kim |'
     );
   });
 
-  it('3. Count whole table: Manga canon episodes in Anime Series', async () => {
-    const q = 'How many manga canon episodes does the anime series have?';
+  it('3. Count whole table: entries in the incident log', async () => {
+    const q = 'How many entries are in the incident log?';
     const prompt = await runGoldenQuestion(q, {
       isDocumentActionRequest: false,
       isOutOfScope: false,
@@ -198,24 +185,23 @@ describe('executeRAGChat golden structured retrieval tests', () => {
       isConversationalOnly: false,
       needsClarification: false,
       standaloneQuery: q,
-      tagKeywords: ['detective conan', 'anime series'],
+      tagKeywords: ['incident log'],
       intent: 'count',
-      targetDocumentHint: 'anime series',
+      targetDocumentHint: 'incident log',
       structuredFilters: [],
     });
 
     expect(prompt).toContain(
-      '[Detective Conan Anime Series](/hub/libraries/lib-conan/documents/doc-series)'
+      '[Production Cloud Incident Log](/hub/libraries/lib-test/documents/doc-incidents)'
     );
     expect(prompt).toContain(
-      `Exact matching row count (computed by server): ${seriesTable.rowCount}`
+      'Exact matching row count (computed by server): 6'
     );
-    expect(prompt).not.toContain('Episode Selections');
+    expect(prompt).not.toContain('Warehouse Product Inventory');
   });
 
-  it('4. Count within group: 14 episodes in Conan vs. the Black Organization arc', async () => {
-    const q =
-      "How many episodes are in the 'Conan vs. the Black Organization' arc of the episode selections?";
+  it('4. Count within group: P1 incidents in the incident log', async () => {
+    const q = 'How many P1 incidents are in the incident log?';
     const prompt = await runGoldenQuestion(q, {
       isDocumentActionRequest: false,
       isOutOfScope: false,
@@ -223,19 +209,17 @@ describe('executeRAGChat golden structured retrieval tests', () => {
       isConversationalOnly: false,
       needsClarification: false,
       standaloneQuery: q,
-      tagKeywords: ['detective conan', 'episode selections'],
+      tagKeywords: ['incident log'],
       intent: 'count',
-      targetDocumentHint: 'episode selections',
-      structuredFilters: [
-        { columnHint: 'Story Arc', value: 'Conan vs. the Black Organization' },
-      ],
+      targetDocumentHint: 'incident log',
+      structuredFilters: [{ columnHint: 'Severity', value: 'P1' }],
     });
 
     expect(prompt).toContain(
-      '[Detective Conan: Episode Selections](/hub/libraries/lib-conan/documents/doc-selections)'
+      '[Production Cloud Incident Log](/hub/libraries/lib-test/documents/doc-incidents)'
     );
     expect(prompt).toContain(
-      'Exact matching row count (computed by server): 14'
+      'Exact matching row count (computed by server): 3'
     );
   });
 
@@ -255,9 +239,11 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     });
 
     expect(prompt).toContain(
-      '[Production Cloud Incident Log](/hub/libraries/lib-conan/documents/doc-incidents)'
+      '[Production Cloud Incident Log](/hub/libraries/lib-test/documents/doc-incidents)'
     );
-    expect(prompt).toContain('Exact matching row count (computed by server): 3');
+    expect(prompt).toContain(
+      'Exact matching row count (computed by server): 3'
+    );
   });
 
   it('6. Token budget: includes an under-budget general document whole and caps an oversized document to row chunks', async () => {
@@ -320,9 +306,9 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     jest.mocked(retrieveChunksByKeywords).mockResolvedValueOnce([
       {
         id: 'top-row',
-        document_id: 'doc-series',
+        document_id: 'doc-courses',
         content: 'Top ranked row chunk for query.',
-        title: 'Detective Conan Anime Series',
+        title: 'Computer Science Course Catalog',
         library_name: 'Knowledge Library',
         similarity: 0.92,
       },
@@ -330,9 +316,9 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     jest.mocked(retrieveOrderedDocumentChunks).mockResolvedValueOnce(
       Array.from({ length: 15 }, (_, idx) => ({
         id: `big-${idx}`,
-        document_id: 'doc-series',
+        document_id: 'doc-courses',
         content: `Chunk ${idx}: ${'Z'.repeat(1100)}`,
-        title: 'Detective Conan Anime Series',
+        title: 'Computer Science Course Catalog',
         library_name: 'Knowledge Library',
         similarity: 1.0,
         chunk_index: idx,
@@ -340,17 +326,17 @@ describe('executeRAGChat golden structured retrieval tests', () => {
     );
 
     const largePrompt = await runGoldenQuestion(
-      'Tell me about Detective Conan Anime Series',
+      'Tell me about the Computer Science Course Catalog',
       {
         isDocumentActionRequest: false,
         isOutOfScope: false,
         isUserCorrection: false,
         isConversationalOnly: false,
         needsClarification: false,
-        standaloneQuery: 'Tell me about Detective Conan Anime Series',
-        tagKeywords: ['detective conan'],
+        standaloneQuery: 'Tell me about the Computer Science Course Catalog',
+        tagKeywords: ['course catalog'],
         intent: 'general',
-        targetDocumentHint: 'anime series',
+        targetDocumentHint: 'course catalog',
         structuredFilters: [],
       }
     );

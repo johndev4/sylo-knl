@@ -1,44 +1,33 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { chunkDocument } from '@/lib/ai/chunking';
 import { extractTablesFromMarkdown } from '@/lib/ai/table-parser';
 import { SYNTHETIC_PRODUCT_INVENTORY_MD } from './fixtures/synthetic-tables';
 
-const FIXTURES_DIR = path.join(__dirname, 'fixtures');
-
 describe('chunkDocument row-aware table chunking', () => {
   it('never splits table rows across punctuation and repeats headers + title in every chunk', () => {
-    const md = fs.readFileSync(
-      path.join(FIXTURES_DIR, 'detective-conan-episode-selections.md'),
-      'utf8'
-    );
+    const md = SYNTHETIC_PRODUCT_INVENTORY_MD;
     const tables = extractTablesFromMarkdown(md);
     const chunks = chunkDocument({
-      title: 'Detective Conan: Episode Selections',
+      title: 'Warehouse Product Inventory',
       markdown: md,
       tables,
-      maxChunkSize: 800,
+      maxChunkSize: 220,
     });
 
-    expect(chunks.length).toBeGreaterThan(2);
+    expect(chunks.length).toBeGreaterThan(1);
     chunks.forEach((chunk, idx) => {
       expect(chunk.chunkIndex).toBe(idx);
-      expect(chunk.content).toContain(
-        'Document: Detective Conan: Episode Selections'
-      );
+      expect(chunk.content).toContain('Document: Warehouse Product Inventory');
     });
 
     const tableChunks = chunks.filter((c) =>
-      c.content.includes('| Watch Order | Anime Ep # | Story Arc |')
+      c.content.includes('| SKU | Item Name | Category |')
     );
     expect(tableChunks.length).toBeGreaterThan(1);
 
     // Count total data rows across all table chunks (subtracting header + separator)
     let totalRowsInChunks = 0;
     for (const tc of tableChunks) {
-      expect(tc.content).toContain(
-        'Section: Chronological List of Episode Selections:'
-      );
+      expect(tc.content).toContain('Section: Active SKU Catalog');
       const pipeLines = tc.content
         .split('\n')
         .filter((line) => line.trim().startsWith('|'));
@@ -53,21 +42,10 @@ describe('chunkDocument row-aware table chunking', () => {
       totalRowsInChunks += dataLines.length;
     }
 
-    expect(totalRowsInChunks).toBe(70);
-
-    // Verify "Conan vs." rows (e.g. Black Organization, Kid the Phantom Thief) are never split on "vs."
-    const vsChunks = tableChunks.filter((c) => c.content.includes('Conan vs.'));
-    expect(vsChunks.length).toBeGreaterThan(0);
-    for (const vc of vsChunks) {
-      for (const line of vc.content.split('\n')) {
-        if (line.includes('Conan vs.')) {
-          expect(
-            line.includes('Conan vs. the Black Organization') ||
-              line.includes('Conan vs. Kid the Phantom Thief')
-          ).toBe(true);
-        }
-      }
-    }
+    expect(totalRowsInChunks).toBe(5);
+    expect(tableChunks.map((c) => c.content).join('\n')).toContain(
+      '| WDG-101 | Precision Bearing v1.2 | Hardware | North | $14.50 |'
+    );
   });
 
   it('keeps punctuation inside synthetic table cells intact without splitting', () => {

@@ -320,7 +320,7 @@ function scoreTableCandidate(
 
 /**
  * Pure deterministic structured query evaluation over preloaded tables.
- * Exported separately so unit tests can exercise both Conan fixtures and
+ * Exported separately so unit tests can exercise both fixture and
  * synthetic schemas without requiring a live Postgres instance.
  */
 export function evaluateStructuredTablesQuery(

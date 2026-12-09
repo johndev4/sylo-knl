@@ -34,15 +34,14 @@ describe('analyzeChatQuery', () => {
         isOutOfScope: false,
         isConversationalOnly: false,
         needsClarification: true,
-        clarificationQuestion:
-          'Which show, series, or topic does episode 195 belong to?',
+        clarificationQuestion: 'Which inventory are you asking about?',
         standaloneQuery: '',
         tagKeywords: [],
       })
     );
 
     const result = await analyzeChatQuery([
-      { role: 'user', content: 'when does episode 195 aired?' },
+      { role: 'user', content: 'what does item 101 cost?' },
     ]);
 
     expect(result).toMatchObject({
@@ -50,7 +49,7 @@ describe('analyzeChatQuery', () => {
       isOutOfScope: false,
       isConversationalOnly: false,
       needsClarification: true,
-      clarificationQuestion: expect.stringContaining('episode 195'),
+      clarificationQuestion: expect.stringContaining('inventory'),
       standaloneQuery: '',
       tagKeywords: [],
     });
@@ -66,23 +65,24 @@ describe('analyzeChatQuery', () => {
         isConversationalOnly: false,
         needsClarification: false,
         clarificationQuestion: '',
-        standaloneQuery: 'When did episode 195 of Naruto air?',
-        tagKeywords: ['naruto', 'episode 195'],
+        standaloneQuery:
+          'What does SKU WDG-101 cost in the warehouse inventory?',
+        tagKeywords: ['warehouse inventory', 'WDG-101'],
       })
     );
 
     const result = await analyzeChatQuery([
-      { role: 'user', content: 'when does episode 195 aired?' },
+      { role: 'user', content: 'what does item 101 cost?' },
       {
         role: 'assistant',
-        content: 'Which show, series, or topic does episode 195 belong to?',
+        content: 'Which inventory are you asking about?',
       },
-      { role: 'user', content: 'Naruto' },
+      { role: 'user', content: 'the warehouse inventory' },
     ]);
 
     expect(result).toMatchObject({
       needsClarification: false,
-      standaloneQuery: 'When did episode 195 of Naruto air?',
+      standaloneQuery: 'What does SKU WDG-101 cost in the warehouse inventory?',
     });
   });
 
@@ -92,28 +92,27 @@ describe('analyzeChatQuery', () => {
         isDocumentActionRequest: false,
         isOutOfScope: false,
         isUserCorrection: true,
-        correctionSearchQuery: 'Detective Conan episode 195 air date',
+        correctionSearchQuery: 'SKU WDG-101 price',
         isConversationalOnly: false,
         needsClarification: false,
         clarificationQuestion: '',
-        standaloneQuery: 'Detective Conan episode 195 air date',
-        tagKeywords: ['detective conan', 'episode 195'],
+        standaloneQuery: 'SKU WDG-101 price',
+        tagKeywords: ['warehouse inventory', 'WDG-101'],
       })
     );
 
     const result = await analyzeChatQuery([
-      { role: 'user', content: 'when does episode 195 aired?' },
+      { role: 'user', content: 'what does SKU WDG-101 cost?' },
       {
         role: 'assistant',
-        content:
-          'Based on the information, Episode 195 of Detective Conan aired on June 19, 2000.',
+        content: 'SKU WDG-101 costs $14.50 according to the inventory.',
       },
-      { role: 'user', content: 'episode 195 was aired July not June' },
+      { role: 'user', content: 'WDG-101 costs $19.50, not $14.50' },
     ]);
 
     expect(result).toMatchObject({
       isUserCorrection: true,
-      correctionSearchQuery: 'Detective Conan episode 195 air date',
+      correctionSearchQuery: 'SKU WDG-101 price',
       isConversationalOnly: false,
       needsClarification: false,
     });
@@ -154,15 +153,14 @@ describe('analyzeChatQuery', () => {
         isConversationalOnly: false,
         needsClarification: false,
         clarificationQuestion: '',
-        standaloneQuery:
-          "How many episodes are in the 'Conan vs. the Black Organization' arc of the episode selections?",
-        tagKeywords: ['detective conan', 'episode selections'],
-        intent: 'count',
-        targetDocumentHint: 'episode selections',
+        standaloneQuery: 'Who teaches course CS-204 in the course catalog?',
+        tagKeywords: ['course catalog', 'CS-204'],
+        intent: 'lookup',
+        targetDocumentHint: 'course catalog',
         structuredFilters: [
           {
-            columnHint: 'Story Arc',
-            value: 'Conan vs. the Black Organization',
+            columnHint: 'Course Code',
+            value: 'CS-204',
           },
         ],
       })
@@ -171,18 +169,17 @@ describe('analyzeChatQuery', () => {
     const result = await analyzeChatQuery([
       {
         role: 'user',
-        content:
-          "How many episodes are in the 'Conan vs. the Black Organization' arc of the episode selections?",
+        content: 'Who teaches course CS-204 in the course catalog?',
       },
     ]);
 
     expect(result).toMatchObject({
-      intent: 'count',
-      targetDocumentHint: 'episode selections',
+      intent: 'lookup',
+      targetDocumentHint: 'course catalog',
       structuredFilters: [
         {
-          columnHint: 'Story Arc',
-          value: 'Conan vs. the Black Organization',
+          columnHint: 'Course Code',
+          value: 'CS-204',
         },
       ],
     });

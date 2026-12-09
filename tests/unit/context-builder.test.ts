@@ -77,6 +77,10 @@ describe('chat response date and time formatting', () => {
     expect(prompt).toContain(
       'Show exact source values and formulas before presenting calculation results'
     );
+    expect(prompt).toContain(
+      'When giving that insufficient-information response, do not add suggestions, examples, or topics inferred from unrelated library documents.'
+    );
+    expect(prompt).toContain('Respond with only the sentence above.');
   });
 
   it('enforces non-teasing and anti-sycophancy rules in correction and clarification prompts', () => {
@@ -125,6 +129,9 @@ describe('chat response date and time formatting', () => {
       );
       expect(prompt).toContain(
         'Never invent document titles, URLs, page numbers, or quotes.'
+      );
+      expect(prompt).toContain(
+        'Do not proactively suggest specific topics, entities, or documents based only on library contents unless the user asks for recommendations.'
       );
     }
   });

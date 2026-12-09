@@ -42,7 +42,10 @@ import {
 } from '@/components/ui/message';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSession } from '@/components/providers/auth-provider';
-import { useChatHistory } from '@/features/chat/hooks/use-chat-history';
+import {
+  mergeStoredAndRequestMessages,
+  useChatHistory,
+} from '@/features/chat/hooks/use-chat-history';
 import { useChatLibrary } from '@/features/chat/providers/chat-library-provider';
 import { LibrarySelectorButton } from '@/features/chat/components/library-selector-button';
 import { searchChatMentions } from '@/features/chat/queries';
@@ -116,29 +119,53 @@ function ChatView({ userId }: { userId?: string | null }) {
     () =>
       new TextStreamChatTransport<ChatMessage>({
         api: '/api/chat',
-        prepareSendMessagesRequest: ({ messages, body }) => ({
-          body: {
-            ...(body ?? {}),
-            mentionScope: (() => {
-              const scope = [...messages]
-                .reverse()
-                .find((message) => message.role === 'user')
-                ?.metadata?.retrievalScope;
-              return scope
-                ? {
-                    documentIds: scope.documentIds,
-                    tags: scope.tags,
-                  }
-                : null;
-            })(),
-            messages: messages
-              .filter((message) => message.role !== 'system')
-              .map((message) => ({
-                role: message.role,
-                content: getMessageText(message),
-              })),
-          },
-        }),
+        prepareSendMessagesRequest: ({ messages, body }) => {
+          const requestMessages = messages
+            .filter((message) => message.role !== 'system')
+            .map((message) => ({
+              role: message.role as 'user' | 'assistant',
+              content: getMessageText(message),
+            }))
+            .filter(
+              (message) =>
+                message.role === 'user' || message.role === 'assistant'
+            );
+
+          const storedMessages = getStoredMessages()
+            .filter((message) => message.role !== 'system')
+            .map((message) => ({
+              role: message.role as 'user' | 'assistant',
+              content: getMessageText(message as ChatMessage),
+            }))
+            .filter(
+              (message) =>
+                message.role === 'user' || message.role === 'assistant'
+            );
+
+          const conversationMessages = mergeStoredAndRequestMessages(
+            storedMessages,
+            requestMessages
+          );
+
+          return {
+            body: {
+              ...(body ?? {}),
+              mentionScope: (() => {
+                const scope = [...messages]
+                  .reverse()
+                  .find((message) => message.role === 'user')
+                  ?.metadata?.retrievalScope;
+                return scope
+                  ? {
+                      documentIds: scope.documentIds,
+                      tags: scope.tags,
+                    }
+                  : null;
+              })(),
+              messages: conversationMessages,
+            },
+          };
+        },
       })
   );
 
