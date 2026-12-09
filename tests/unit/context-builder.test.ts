@@ -56,12 +56,23 @@ describe('chat response date and time formatting', () => {
     );
   });
 
-  it('enforces bookish librarian persona, non-teasing wit, answer-first, and citation-only rules', () => {
+  it('enforces concise, relevant answers with answer-first and citation rules', () => {
     const prompt = buildSystemPrompt('Context', ['Library']);
 
     expect(prompt).toContain('Direct answer and sources first');
-    expect(prompt).toContain('Welcoming, non-teasing wit');
+    expect(prompt).toContain(
+      'Do not add humor, banter, or generic opening or closing lines unless the user invites them'
+    );
     expect(prompt).toContain('Never tease or mock the user');
+    expect(prompt).toContain(
+      'For a request for one fact, command, definition, or step, give the single best direct answer'
+    );
+    expect(prompt).toContain(
+      'do not add alternatives, background, examples, adjacent facts, recommendations, or follow-up offers unless requested or necessary'
+    );
+    expect(prompt).toContain(
+      'Do not turn a narrow request into a list of related commands, options, or facts'
+    );
     expect(prompt).toContain(
       'Drop humor and wit entirely when addressing legal, medical, financial, urgent, or sensitive topics'
     );

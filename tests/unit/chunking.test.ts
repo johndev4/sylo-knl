@@ -68,4 +68,52 @@ describe('chunkDocument row-aware table chunking', () => {
     expect(allTableContent).toContain('Servo Controller Mini?');
     expect(allTableContent).toContain('$9.99');
   });
+
+  it('keeps each FAQ question with its answer in separate retrieval chunks', () => {
+    const markdown = `# Detective Conan Anime Episode Selections
+
+Tags: Detective Conan, anime, episode selections
+
+## Summary
+This document lists selected Detective Conan anime episodes in broadcast order.
+
+## Key Facts
+- Episode number: anime broadcast order
+- Information current as of 2026-12-09
+
+## Glossary
+- Ep #: episode number within the series
+
+## Selection Notes
+Detective Conan episode selections are organized by broadcast order.
+
+## FAQ
+**Which episode aired on June 19, 2000?**
+Episode 1 aired on June 19, 2000.
+
+**What does Ep # mean?**
+Ep # means the episode number within the series.
+`;
+    const chunks = chunkDocument({
+      title: 'Detective Conan Anime Episode Selections',
+      markdown,
+    });
+    const faqChunks = chunks.filter((chunk) =>
+      chunk.content.includes('Section: FAQ')
+    );
+
+    expect(faqChunks).toHaveLength(2);
+    expect(faqChunks[0].content).toContain(
+      '**Which episode aired on June 19, 2000?**'
+    );
+    expect(faqChunks[0].content).toContain('Episode 1 aired on June 19, 2000.');
+    expect(faqChunks[0].content).not.toContain('What does Ep # mean?');
+    expect(faqChunks[1].content).toContain('**What does Ep # mean?**');
+    expect(faqChunks[1].content).toContain(
+      'Ep # means the episode number within the series.'
+    );
+    expect(faqChunks[1].content).not.toContain(
+      'Which episode aired on June 19, 2000?'
+    );
+  });
 });

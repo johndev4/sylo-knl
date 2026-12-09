@@ -178,6 +178,67 @@ function parseMarkdownSegments(
   return segments;
 }
 
+function splitFaqEntries(text: string): string[] {
+  const lines = text.split('\n');
+  if (/^\s{0,3}#{1,6}\s+faq\s*#*\s*$/i.test(lines[0] ?? '')) {
+    lines.shift();
+  }
+  const entries: string[] = [];
+  let currentEntry: string[] = [];
+  let foundQuestion = false;
+
+  const flushEntry = () => {
+    const entry = currentEntry.join('\n').trim();
+    if (entry) {
+      entries.push(entry);
+    }
+    currentEntry = [];
+  };
+
+  for (const line of lines) {
+    if (/^\s*\*\*.+\?\*\*\s*$/.test(line)) {
+      if (foundQuestion) {
+        flushEntry();
+      } else if (currentEntry.join('\n').trim()) {
+        flushEntry();
+      }
+      foundQuestion = true;
+    }
+    currentEntry.push(line);
+  }
+  flushEntry();
+
+  return foundQuestion ? entries : [text];
+}
+
+function chunkFaqEntry(
+  entry: string,
+  maxChunkSize: number,
+  overlap: number
+): string[] {
+  const lines = entry.split('\n');
+  const questionIndex = lines.findIndex((line) =>
+    /^\s*\*\*.+\?\*\*\s*$/.test(line)
+  );
+  if (questionIndex < 0) {
+    return chunkText(entry, maxChunkSize, overlap);
+  }
+
+  const question = lines[questionIndex].trim();
+  const answer = lines
+    .slice(questionIndex + 1)
+    .join('\n')
+    .trim();
+  if (!answer) {
+    return [question];
+  }
+
+  const answerChunkSize = Math.max(200, maxChunkSize - question.length - 1);
+  return chunkText(answer, answerChunkSize, overlap).map(
+    (answerChunk) => `${question}\n${answerChunk}`
+  );
+}
+
 /**
  * Legacy sentence-based prose chunker preserved for backwards compatibility.
  */
@@ -239,7 +300,11 @@ export function chunkDocument(input: ChunkDocumentInput): IndexedChunk[] {
     if (segment.type === 'prose') {
       const prefix = formatProsePrefix(input.title, segment.sectionHeading);
       const effectiveMax = Math.max(200, maxChunkSize - prefix.length);
-      const proseParts = chunkText(segment.text, effectiveMax, overlap);
+      const proseParts = /^faqs?$/i.test(segment.sectionHeading ?? '')
+        ? splitFaqEntries(segment.text).flatMap((entry) =>
+            chunkFaqEntry(entry, effectiveMax, overlap)
+          )
+        : chunkText(segment.text, effectiveMax, overlap);
       for (const part of proseParts) {
         rawChunks.push(`${prefix}${part}`.trim());
       }
