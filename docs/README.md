@@ -8,6 +8,10 @@ Guides and architectural references for **Sylo**.
 - **[Embedding Worker Setup](EMBEDDING_API_GUIDE.md)** — Configure and verify the optional `pg_cron` fallback worker for `/api/embed-pending`.
 - **[Server Action & API Logging](LOGGING.md)** — Structured logging configuration, request correlation, and secret redaction rules.
 
+## Writing Knowledge Documents
+
+- **[Knowledge Document Template Reference](DOCUMENT_TEMPLATE_REFERENCE.md)** — Understand each template section and write clear, retrieval-friendly library documents.
+
 ## Architecture & Design
 
 - **[RAG Pipeline Architecture & Execution Guide](RAG_PIPELINE.md)** — Conversational query analysis, hybrid multi-source retrieval, anti-sycophancy guardrails, and streaming generation.
