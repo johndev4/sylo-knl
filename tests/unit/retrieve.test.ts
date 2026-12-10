@@ -34,6 +34,18 @@ describe('mergeAndRankChunks', () => {
     expect(merged[0].similarity).toBeCloseTo(0.84);
     expect(merged[1].id).toBe('keyword-only');
   });
+
+  it('preserves vector matches when tag chunks have a fixed high score', () => {
+    const vectorMatch = makeChunk('episode-340', 0.769);
+    const tagChunks = Array.from({ length: 12 }, (_, index) =>
+      makeChunk(`tag-${index}`, 0.95)
+    );
+
+    const merged = mergeAndRankChunks([vectorMatch], tagChunks, [], 12);
+
+    expect(merged).toHaveLength(12);
+    expect(merged[0].id).toBe('episode-340');
+  });
 });
 
 describe('attachDocumentLinks', () => {

@@ -284,6 +284,7 @@ export function mergeAndRankChunks(
   limit: number = 7
 ): RetrievedChunk[] {
   const chunkMap = new Map<string, RetrievedChunk>();
+  const vectorChunkIds = new Set(vectorChunks.map((chunk) => chunk.id));
 
   // Add vector chunks
   for (const chunk of vectorChunks) {
@@ -316,10 +317,17 @@ export function mergeAndRankChunks(
     }
   }
 
-  // Sort descending by similarity
-  const ranked = Array.from(chunkMap.values()).sort(
-    (a, b) => b.similarity - a.similarity
-  );
+  // Preserve query-matched vector chunks before scope-only tag chunks.
+  // Tag retrieval is deterministic and can otherwise consume the entire limit
+  // with its fixed 0.95 score, excluding the semantically matched chunk.
+  const ranked = Array.from(chunkMap.values()).sort((a, b) => {
+    const aIsVector = vectorChunkIds.has(a.id);
+    const bIsVector = vectorChunkIds.has(b.id);
+    if (aIsVector !== bIsVector) {
+      return aIsVector ? -1 : 1;
+    }
+    return b.similarity - a.similarity;
+  });
 
   return ranked.slice(0, limit);
 }
