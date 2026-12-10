@@ -11,7 +11,6 @@ import {
 describe('chat response date and time formatting', () => {
   it('instructs every chat response path to use human-readable dates and times', () => {
     const prompts = [
-      buildSystemPrompt('Context', ['Library']),
       buildConversationalSystemPrompt(['Library']),
       buildOutOfScopeSystemPrompt(['Library']),
       buildClarificationSystemPrompt(['Library'], 'the document title'),
@@ -44,7 +43,7 @@ describe('chat response date and time formatting', () => {
       'Source: [Episode 195](/hub/libraries/library-1/documents/document-1)'
     );
     expect(buildSystemPrompt(context, ['Anime'])).toContain(
-      'ALWAYS format the document name as an active clickable Markdown hyperlink: [Document Title](document_url)'
+      'cite each factual claim with the exact source link'
     );
     expect(
       buildCorrectionVerificationSystemPrompt(context, ['Anime'])
@@ -56,42 +55,21 @@ describe('chat response date and time formatting', () => {
     );
   });
 
-  it('enforces concise, relevant answers with answer-first and citation rules', () => {
+  it('keeps the RAG system prompt compact while preserving grounding rules', () => {
     const prompt = buildSystemPrompt('Context', ['Library']);
 
-    expect(prompt).toContain('Direct answer and sources first');
+    expect(prompt.length).toBeLessThan(850);
+    expect(prompt).toContain('answer directly');
     expect(prompt).toContain(
-      'Do not add humor, banter, or generic opening or closing lines unless the user invites them'
-    );
-    expect(prompt).toContain('Never tease or mock the user');
-    expect(prompt).toContain(
-      'For a request for one fact, command, definition, or step, give the single best direct answer'
+      'cite each factual claim with the exact source link'
     );
     expect(prompt).toContain(
-      'do not add alternatives, background, examples, adjacent facts, recommendations, or follow-up offers unless requested or necessary'
+      'Do not say the context is insufficient when it contains the answer.'
     );
     expect(prompt).toContain(
-      'Do not turn a narrow request into a list of related commands, options, or facts'
+      "I don't have enough information in the selected libraries to answer that."
     );
-    expect(prompt).toContain(
-      'Drop humor and wit entirely when addressing legal, medical, financial, urgent, or sensitive topics'
-    );
-    expect(prompt).toContain(
-      'Never put jokes or puns inside numbers, dates, rules, calculations, document titles, or citations'
-    );
-    expect(prompt).toContain(
-      'Cite the document title as a link only. Never invent, infer, or append page numbers, sections, or paragraph anchors'
-    );
-    expect(prompt).toContain(
-      'state clearly when a list may be incomplete due to retrieval limits, and never claim exhaustive coverage'
-    );
-    expect(prompt).toContain(
-      'Show exact source values and formulas before presenting calculation results'
-    );
-    expect(prompt).toContain(
-      'When giving that insufficient-information response, do not add suggestions, examples, or topics inferred from unrelated library documents.'
-    );
-    expect(prompt).toContain('Respond with only the sentence above.');
+    expect(prompt).toContain('Context Documents:\nContext');
   });
 
   it('enforces non-teasing and anti-sycophancy rules in correction and clarification prompts', () => {
@@ -120,7 +98,6 @@ describe('chat response date and time formatting', () => {
 
   it('keeps shared citation, synthesis, quote, and calculation guardrails across all prompt builders', () => {
     const prompts = [
-      buildSystemPrompt('Context', ['Library']),
       buildConversationalSystemPrompt(['Library']),
       buildOutOfScopeSystemPrompt(['Library']),
       buildClarificationSystemPrompt(['Library'], 'missing topic'),
