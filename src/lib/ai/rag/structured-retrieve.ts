@@ -371,10 +371,16 @@ export function evaluateStructuredTablesQuery(
     return null;
   }
 
-  // Require either a document scope match, an intent with structured filters, or a table/title signal
+  const normalizedTargetHint = normalizeText(targetHint);
+  const normalizedDocumentTitle = normalizeText(best.table.documentTitle);
+  const normalizedSectionHeading = normalizeText(
+    best.table.sectionHeading ?? ''
+  );
   const strictDocumentScoped =
-    best.score.titleSectionScore > 0 ||
-    (mentionScope?.documentIds.length ?? 0) > 0;
+    mentionScope?.documentIds.includes(best.table.documentId) === true ||
+    (normalizedTargetHint.length >= 3 &&
+      (normalizedDocumentTitle.includes(normalizedTargetHint) ||
+        normalizedSectionHeading.includes(normalizedTargetHint)));
 
   if (
     !strictDocumentScoped &&

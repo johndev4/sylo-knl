@@ -15,6 +15,7 @@ import {
 } from '@/lib/ai/rag/structured-retrieve';
 import { extractStructuredQueryFallback } from '@/lib/ai/rag/query-analyzer';
 import {
+  DETECTIVE_CONAN_EPISODE_SELECTIONS_MD,
   SYNTHETIC_COURSE_CATALOG_MD,
   SYNTHETIC_INCIDENT_LOG_MD,
   SYNTHETIC_PRODUCT_INVENTORY_MD,
@@ -61,7 +62,21 @@ describe('structured-retrieve evaluation', () => {
     documentTitle: 'Computer Science Course Catalog',
     tags: ['ACADEMICS', 'CATALOG'],
   });
+  const episodeSelectionsTable = loadStoredTable(
+    DETECTIVE_CONAN_EPISODE_SELECTIONS_MD,
+    {
+      documentId: 'doc-episode-selections',
+      documentTitle: 'Detective Conan: Episode Selections',
+      tags: ['DETECTIVE CONAN', 'EPISODE SELECTIONS'],
+    }
+  );
   const syntheticTables = [productTable, incidentTable, courseTable];
+
+  const detectiveConanLookup = {
+    intent: 'lookup' as const,
+    targetDocumentHint: '',
+    structuredFilters: [{ columnHint: 'anime episode', value: '425' }],
+  };
 
   it('answers negative existence check from the named inventory only', () => {
     const q = 'Is SKU WDG-999 listed in the product inventory?';
@@ -94,6 +109,65 @@ describe('structured-retrieve evaluation', () => {
       'Applied Vector Search',
       'Prof. Kim',
     ]);
+  });
+
+  it('does not strictly scope the Episode Selections table without a document hint or mention scope', () => {
+    const q = 'When was episode 425 of Detective Conan aired?';
+    const result = evaluateStructuredTablesQuery(
+      [episodeSelectionsTable],
+      q,
+      detectiveConanLookup
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.documentId).toBe('doc-episode-selections');
+    expect(result!.matchedCount).toBe(1);
+    expect(result!.strictDocumentScoped).toBe(false);
+  });
+
+  it('strictly scopes the Episode Selections table when mentioned', () => {
+    const q = 'When was episode 425 of Detective Conan aired?';
+    const result = evaluateStructuredTablesQuery(
+      [episodeSelectionsTable],
+      q,
+      detectiveConanLookup,
+      {
+        documentIds: ['doc-episode-selections'],
+        tags: [],
+      }
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.strictDocumentScoped).toBe(true);
+  });
+
+  it('strictly scopes when the full target hint exactly matches the document title', () => {
+    const result = evaluateStructuredTablesQuery(
+      [episodeSelectionsTable],
+      'When was episode 425 aired?',
+      {
+        ...detectiveConanLookup,
+        targetDocumentHint: 'Detective Conan Episode Selections',
+      }
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.strictDocumentScoped).toBe(true);
+  });
+
+  it('does not strictly scope from generic query tokens without a target hint', () => {
+    const result = evaluateStructuredTablesQuery(
+      [episodeSelectionsTable],
+      'Detective Conan episode',
+      {
+        intent: 'lookup',
+        targetDocumentHint: '',
+        structuredFilters: [],
+      }
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.strictDocumentScoped).toBe(false);
   });
 
   it('computes exact whole-table count for the incident log', () => {

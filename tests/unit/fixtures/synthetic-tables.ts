@@ -36,3 +36,12 @@ export const SYNTHETIC_COURSE_CATALOG_MD = `# Computer Science Course Catalog
 | CS-305 | Systems | 3 | Distributed Consensus | Dr. Alvarez |
 | CS-410 | AI & ML | 4 | Neural Retrieval Systems | Prof. Kim |
 `;
+
+export const DETECTIVE_CONAN_EPISODE_SELECTIONS_MD = `# Detective Conan: Episode Selections
+
+## Viewing Order
+
+| Watch order | Anime episode # | Story arc | Arc episode # | Episode title |
+| --- | --- | --- | --- | --- |
+| 425 | 425 | The Missing Celestial | 1 | The Missing Celestial |
+`;
