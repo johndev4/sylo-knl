@@ -12,11 +12,7 @@ allowBuilds:
   unrs-resolver@1.12.2: true
 
 permissions:
-  '@tanstack/react-table':
+  "@tanstack/react-table":
     skills: [getting-started, table-state]
   ai:
     skills: true
-
-skills:
-  dirs:
-    - .agents/skills
